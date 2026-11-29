@@ -1,0 +1,5 @@
+# local preview config (not part of the site)
+.claude/
+
+# original source photo - not used by the page, no need to publish it
+assets/fouad-portrait.webp
