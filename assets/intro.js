@@ -41,6 +41,7 @@
         if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
       }, fast ? 420 : 900);
     }
+    if (net) net.stop();
     window.removeEventListener('keydown', onKey);
     window.removeEventListener('wheel', onSkip);
     window.removeEventListener('touchstart', onSkip);
@@ -91,6 +92,7 @@
   var W = 0, H = 0, dpr = 1, sprites = [];
   var boxX = 0, boxY = 0, boxW = 0, boxH = 0;   // where the portrait is drawn
   var photo = null, photoReady = false;
+  var net = null;                     // AI network drawn behind the portrait
   var CY = 0.42;                      // vertical centre of the portrait
 
   // Six stroke colours cover every edge, so a frame is a handful of paths.
@@ -222,6 +224,7 @@
     var photoP  = photoReady ? Math.min(1, Math.max(0, (t - T_PHOTO) / PHOTO_FADE)) : 0;
     photoP = photoP * photoP * (3 - 2 * photoP);          // smoothstep
     var meshFade = 1 - 0.88 * photoP;                      // mesh recedes as it lands
+    if (net) net.alpha = 0.5 * (1 - photoP) * (1 - out);   // network recedes with the mesh
     var scanY   = t < T_SETTLED ? ((t - T_IN) / (T_SETTLED - T_IN)) * H : -1;
     var breathe = Math.sin(t / 820) * 0.5 + 0.5;
 
@@ -318,8 +321,23 @@
     requestAnimationFrame(frame);
   }
 
+  // the AI network behind the portrait (QwenNet comes from assets/qwen-net.js)
+  (function loadNet() {
+    var cv = document.getElementById('intro-net');
+    if (!cv) return;
+    if (!window.QwenNet) return;
+    net = new QwenNet(cv, { top: .10, bottom: .74, padX: .03, nodes: 11, progress: 0, alpha: .5, pulses: 34 });
+    var n0 = performance.now();
+    net.start();
+    (function grow(ts) {
+      if (finished) return;
+      net.progress = Math.min(1, (ts - n0) / 2400);
+      if (net.progress < 1) requestAnimationFrame(grow);
+    })(n0);
+  })();
+
   var tag = document.createElement('script');
-  tag.src = 'assets/portrait-nodes.js';
+  tag.src = 'assets/portrait-nodes.js?v=2';
   tag.onload = boot;
   tag.onerror = function () { finish(true); };
   document.head.appendChild(tag);

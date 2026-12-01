@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-country="syria">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -47,6 +47,12 @@
 
   /* ---------- Ambient background ---------- */
   .ambient { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+  /* the Syrian flag waving behind the whole portfolio (drawn by assets/flag.js) */
+  #flag-bg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .34; }
+  .flag-veil {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse 95% 85% at 55% 45%, rgba(10,8,21,.15) 25%, rgba(10,8,21,.70) 75%, var(--bg-deep) 100%);
+  }
   .glow { position: absolute; border-radius: 50%; filter: blur(120px); opacity: .28; }
   .glow.p1 { width: 560px; height: 560px; background: #6D3FE0; top: -220px; left: -160px; animation: drift 22s ease-in-out infinite; }
   .glow.t1 { width: 480px; height: 480px; background: #14B8A6; bottom: -240px; right: -140px; opacity: .22; animation: drift 26s ease-in-out infinite reverse; }
@@ -160,7 +166,27 @@
   .hero-cta { display: flex; gap: 12px; flex-wrap: wrap; position: relative; z-index: 1; }
 
   /* Profile panel */
-  .profile { padding: 30px; display: flex; flex-direction: column; gap: 22px; }
+  .profile { padding: 0; position: relative; overflow: hidden; min-height: 340px; display: flex; align-items: flex-end; justify-content: center; }
+  /* the Syrian flag drawn as a layer of network nodes and binary digits */
+  .profile-net {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block; pointer-events: none; z-index: 0; opacity: .9;
+    -webkit-mask-image: radial-gradient(120% 95% at 50% 45%, #000 48%, transparent 100%);
+            mask-image: radial-gradient(120% 95% at 50% 45%, #000 48%, transparent 100%);
+  }
+  /* a veil between the flag network and the text, so the card stays readable */
+  .profile::after {
+    content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(10,8,21,.25) 0%, rgba(10,8,21,.10) 45%, rgba(10,8,21,.55) 100%);
+  }
+  /* content panels get a touch more backing so the network stays behind the numbers */
+  /* only the character, standing in front of the flag network */
+  .profile-person {
+    display: block; width: auto; height: 94%; max-width: 100%;
+    position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 1;
+    object-fit: contain; object-position: 50% 100%;
+    filter: drop-shadow(0 18px 40px rgba(0,0,0,.55));
+  }
   .profile-head { display: flex; align-items: center; gap: 16px; }
   .avatar {
     width: 72px; height: 72px; border-radius: 22px; flex-shrink: 0; position: relative;
@@ -582,6 +608,7 @@
 
 <!-- Node-network intro: assembles the portrait, then hands over to the page -->
 <div id="intro" role="presentation">
+  <canvas id="intro-net" aria-hidden="true"></canvas>
   <canvas id="intro-canvas"></canvas>
   <div class="intro-ui" id="intro-ui">
     <div class="intro-name">Eng. Fouad Omari</div>
@@ -592,6 +619,7 @@
 
 
 <div class="ambient" aria-hidden="true">
+  <canvas id="flag-bg"></canvas><div class="flag-veil"></div>
   <div class="grid-bg"></div>
   <div class="glow p1"></div>
   <div class="glow t1"></div>
@@ -656,28 +684,8 @@
       </div>
 
       <aside class="profile glass reveal">
-        <div class="profile-head">
-          <div class="avatar"><img src="assets/fouad-avatar.webp" width="72" height="72" alt="Portrait of Fouad Omari"></div>
-          <div>
-            <h3>Eng. Fouad Omari</h3>
-            <p>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
-              Remote · Worldwide
-            </p>
-          </div>
-        </div>
-
-        <!-- Stats are filled in by the script from the Projects Gallery — no manual edits needed -->
-        <div class="stats">
-          <div class="stat"><strong data-count="0" id="stat-years">0</strong><span id="stat-years-label">Year exp.</span></div>
-          <div class="stat"><strong data-count="0" id="stat-projects">0</strong><span>Projects</span></div>
-          <div class="stat"><strong data-count="0" id="stat-tech">0</strong><span>Technologies</span></div>
-        </div>
-
-        <div class="chart-wrap">
-          <div class="chart-label"><span>Projects by category</span><b id="stat-latest"></b></div>
-          <div class="cat-bars" id="cat-bars"></div>
-        </div>
+        <canvas class="profile-net" id="profile-net" aria-hidden="true"></canvas>
+        <img class="profile-person" src="assets/fouad-card.webp?v=2" width="746" height="660" alt="Portrait of Eng. Fouad Omari">
       </aside>
     </section>
 
@@ -1278,14 +1286,8 @@
 </div>
 
 <script>
-  // ---------- Overview card: computed from the Projects Gallery ----------
-  // To add a project, just add an <article class="work"> card to the gallery;
-  // numbering, project count, technologies and categories all update on load.
-  const CAREER_START = new Date('2025-09-01'); // one year of experience as of Sep 2026
-  const CATEGORY_LABELS = { ai: 'AI Agents', be: 'Backend', bot: 'Bots', bi: 'Analytics', cv: 'Vision' };
-  const CATEGORY_COLORS = { ai: '#A78BFA', be: '#5EEAD4', bot: '#7DD3FC', bi: '#FCD34D', cv: '#F0ABFC' };
-
-  (function buildOverview() {
+  // ---------- Projects Gallery: cards are numbered 01, 02, 03 ... automatically ----------
+  (function numberProjects() {
     const cards = [...document.querySelectorAll('.works .work')];
 
     // Auto-number the gallery cards 01, 02, 03 ...
@@ -1293,32 +1295,6 @@
       const badge = card.querySelector('.badge-num');
       if (badge) badge.textContent = String(i + 1).padStart(2, '0');
     });
-
-    const now = new Date();
-    let years = now.getFullYear() - CAREER_START.getFullYear();
-    if (now < new Date(now.getFullYear(), CAREER_START.getMonth(), CAREER_START.getDate())) years--;
-    years = Math.max(1, years);
-    document.getElementById('stat-years').dataset.count = years;
-    document.getElementById('stat-years-label').textContent = years === 1 ? 'Year exp.' : 'Years exp.';
-
-    document.getElementById('stat-projects').dataset.count = cards.length;
-
-    const tech = new Set();
-    cards.forEach((c) => c.querySelectorAll('.tag').forEach((t) => tech.add(t.textContent.trim().toLowerCase())));
-    document.getElementById('stat-tech').dataset.count = tech.size;
-
-    document.getElementById('stat-latest').textContent = cards.length + (cards.length === 1 ? ' project' : ' projects');
-
-    const counts = {};
-    cards.forEach((c) => { counts[c.dataset.cat] = (counts[c.dataset.cat] || 0) + 1; });
-    const max = Math.max(1, ...Object.values(counts));
-    document.getElementById('cat-bars').innerHTML = Object.entries(counts)
-      .sort((a, b) => b[1] - a[1])
-      .map(([cat, n]) => `<div class="cat-row" style="--c:${CATEGORY_COLORS[cat] || '#5EEAD4'}">
-          <span>${CATEGORY_LABELS[cat] || cat}</span>
-          <div class="bar"><i data-w="${Math.round((n / max) * 100)}"></i></div>
-          <b>${n}</b>
-        </div>`).join('');
   })();
 
   // Reveal on scroll + animate bars and counters
@@ -1386,6 +1362,40 @@
     links.forEach((l, i) => l.classList.toggle('active', i === current));
   }, { passive: true });
 </script>
-<script src="assets/intro.js"></script>
+<script src="assets/flag.js?v=1"></script>
+<script src="assets/qwen-net.js?v=3"></script>
+<script src="assets/intro.js?v=3"></script>
+<script>
+/* The Syrian flag drawn as a neural network, behind the profile card.
+   FlagNet (assets/qwen-net.js) reads the flag from <html data-country> via FlagArt
+   (assets/flag.js): input streams fan out through curved weights into a middle layer,
+   and 32 layers of binary digits carry the flag's colours across the card. */
+(function () {
+  var cv = document.getElementById('profile-net');
+  if (!cv || !window.FlagNet || !window.FlagArt) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { cv.remove(); return; }
+
+  var started = false;
+  function run() {
+    if (started) return;
+    started = true;
+    var net = new FlagNet(cv, { top: .08, bottom: .92, padX: .03, midX: .30, inputX: .13, progress: 0 });
+    var t0 = performance.now();
+    net.start();
+    (function grow(ts) {
+      net.progress = Math.min(1, (ts - t0) / 3400);
+      if (net.progress < 1) requestAnimationFrame(grow);
+    })(t0);
+  }
+
+  // wait until the intro character has completely disappeared (its overlay is removed
+  // once the fade-out ends), then let the page settle before the network builds
+  function introGone() { return !document.getElementById('intro'); }
+  if (introGone()) { run(); return; }
+  var wait = setInterval(function () {
+    if (introGone()) { clearInterval(wait); setTimeout(run, 450); }
+  }, 100);
+})();
+</script>
 </body>
 </html>
