@@ -81,6 +81,8 @@
   function QwenNet(canvas, opts) {
     this.nodesPer = (opts && opts.nodes) || 9;
     this.labels = !!(opts && opts.labels);
+    this.explain = !!(opts && opts.explain);          // plain-language labels: input, output, layer legend
+    this.vertOpt = opts && opts.vertical;             // true | 'auto' (tall screens) | false
     this.pulses = [];
     this.maxPulses = (opts && opts.pulses) || 26;
     this.hoverCol = -1;
@@ -91,17 +93,26 @@
   }
   QwenNet.prototype.start = start;
   QwenNet.prototype.stop = stop;
-  QwenNet.prototype.resize = function () { measure(this); this.layout(); };
+  QwenNet.prototype.resize = function () {
+    measure(this);
+    // on a tall screen (a phone) the layers flow top -> bottom instead of left -> right
+    this.vert = this.vertOpt === 'auto' ? this.H > this.W * 1.15 : !!this.vertOpt;
+    this.layout();
+  };
 
   QwenNet.prototype.layout = function () {
-    var W = this.W, H = this.H, o = this.opts;
-    var padX = o.padX != null ? o.padX * W : W * 0.05;
+    // W = length along the flow, H = the cross direction (swapped when vertical)
+    var W = this.vert ? this.H : this.W, H = this.vert ? this.W : this.H;
+    var o = this.vert ? (this.opts.verticalLayout || {}) : this.opts;
+    var padA = (o.padStart != null ? o.padStart : o.padX != null ? o.padX : 0.05) * W;
+    var padB = (o.padEnd != null ? o.padEnd : o.padX != null ? o.padX : 0.05) * W;
     var top = (o.top != null ? o.top : 0.16) * H, bottom = (o.bottom != null ? o.bottom : 0.84) * H;
     var cy = (top + bottom) / 2, half = (bottom - top) / 2;
     var units = 2 + 32 + 7 * 0.9 + 2 * 1.4;
-    var step = (W - padX * 2) / units;
-    var cols = [], x = padX + step * 0.5, rnd = mulberry(7);
-    var n = W < 560 ? Math.min(this.nodesPer, 7) : this.nodesPer;
+    var step = (W - padA - padB) / units;
+    var cols = [], x = padA + step * 0.5, rnd = mulberry(7);
+    var n = (this.vert ? H : W) < 560 ? Math.min(this.nodesPer, 7) : this.nodesPer;
+    this.nodeScale = Math.max(0.55, Math.min(1, step / 17));   // keep dots apart when layers are close
     function makeCol(kind, idx, block) {
       var t = cols.length / 33, shape = 0.62 + 0.38 * Math.sin(Math.PI * t);
       var count = kind === 'io' ? n - 2 : n, nodes = [];
@@ -148,8 +159,11 @@
   QwenNet.prototype.draw = function (now) {
     var ctx = this.ctx, W = this.W, H = this.H, cols = this.cols, A = this.alpha;
     var dt = this.lastT ? Math.min(50, now - this.lastT) : 16; this.lastT = now;
+    var dpr = this.dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     if (A <= 0.01) return;
+    if (this.vert) ctx.setTransform(0, dpr, dpr, 0, 0, 0);   // flow axis -> screen Y
     var t = now / 1000, c, i, col;
 
     var lastVis = 0;
@@ -211,7 +225,7 @@
       col = cols[c];
       var vn = this.colVisible(c); if (!vn) continue;
       var spr = this.sprites[col.kind], hotc = this.hoverCol === c;
-      var sz = (col.kind === 'at' ? 15 : col.kind === 'io' ? 13 : 12) * (hotc ? 1.35 : 1) * (.4 + .6 * vn);
+      var sz = (col.kind === 'at' ? 15 : col.kind === 'io' ? 13 : 12) * (hotc ? 1.35 : 1) * (.4 + .6 * vn) * this.nodeScale;
       for (i = 0; i < col.nodes.length; i++) {
         var nd = col.nodes[i], tw = .75 + .25 * Math.sin(t * 1.6 + nd.ph);
         ctx.globalAlpha = Math.min(1, vn * tw * A);
@@ -238,15 +252,72 @@
       var px = s1.x + (s2.x - s1.x) * P.t, py = s1.y + (s2.y - s1.y) * P.t;
       P.hist.push(px, py); if (P.hist.length > 16) P.hist.splice(0, 2);
       var pk = cols[P.c + 1].kind === 'at' ? 'at' : 'io';
+      var ps = this.nodeScale;
       for (var h = 0; h < P.hist.length; h += 2) {
         ctx.globalAlpha = (h / P.hist.length) * .5 * A;
-        ctx.drawImage(this.sprites[pk], P.hist[h] - 4, P.hist[h + 1] - 4, 8, 8);
+        ctx.drawImage(this.sprites[pk], P.hist[h] - 4 * ps, P.hist[h + 1] - 4 * ps, 8 * ps, 8 * ps);
       }
       ctx.globalAlpha = A;
-      ctx.drawImage(this.sprites[pk], px - 7, py - 7, 14, 14);
+      ctx.drawImage(this.sprites[pk], px - 7 * ps, py - 7 * ps, 14 * ps, 14 * ps);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (this.explain) this.drawExplain(A);
+  };
+
+  // Plain-language labels, drawn upright in screen space:
+  //   INPUT · data in  ->  24 neural layers + 8 attention layers  ->  OUTPUT · prediction
+  QwenNet.prototype.drawExplain = function (A) {
+    var ctx = this.ctx, cols = this.cols, vert = this.vert, cy = this.cy;
+    var first = cols[0], last = cols[cols.length - 1], mid = cols[(cols.length / 2) | 0];
+    var vIn = this.colVisible(0), vOut = this.colVisible(cols.length - 1);
+    var ta = Math.min(1, A * 1.9);                  // text stays legible while the dots are dimmed
+    function P(fx, cx) { return vert ? [cx, fx] : [fx, cx]; }   // flow/cross -> screen
+    ctx.textBaseline = 'middle';
+
+    function label(pt, align, head, tail, vis) {
+      if (vis <= 0) return;
+      ctx.textAlign = align;
+      ctx.font = '600 11px "JetBrains Mono", "IBM Plex Mono", monospace';
+      var hw = ctx.measureText(head).width;
+      ctx.font = '400 11px "Inter", system-ui, sans-serif';
+      var tw = ctx.measureText(tail).width;
+      var total = hw + tw, x0 = align === 'center' ? pt[0] - total / 2 : align === 'right' ? pt[0] - total : pt[0];
+      ctx.textAlign = 'left';
+      ctx.font = '600 11px "JetBrains Mono", "IBM Plex Mono", monospace';
+      ctx.fillStyle = rgba(COL.io, .95 * ta * vis);
+      ctx.fillText(head, x0, pt[1]);
+      ctx.font = '400 11px "Inter", system-ui, sans-serif';
+      ctx.fillStyle = rgba(COL.io, .6 * ta * vis);
+      ctx.fillText(tail, x0 + hw, pt[1]);
+    }
+
+    if (vert) {
+      label(P(first.x - 22, cy), 'center', 'INPUT', '  ·  data in', vIn);
+      label(P(last.x + 24, cy), 'center', 'OUTPUT', '  ·  prediction', vOut);
+    } else {
+      label(P(first.x - 4, cy - first.h - 22), 'left', 'INPUT', '  ·  data in', vIn);
+      label(P(last.x + 4, cy - last.h - 22), 'right', 'OUTPUT', '  ·  prediction', vOut);
+    }
+
+    // legend: what the two kinds of layer are
+    var vMid = this.colVisible(cols.length - 1);
+    if (vMid <= 0) return;
+    var lp = vert ? P(last.x + 44, cy) : P(mid.x, cy + mid.h + 30);
+    var items = [[COL.dn, '24 neural layers'], [COL.at, '8 attention layers']];
+    ctx.font = '400 11px "Inter", system-ui, sans-serif';
+    var gap = 18, widths = items.map(function (it) { return 12 + ctx.measureText(it[1]).width; });
+    var total = widths[0] + gap + widths[1], x = lp[0] - total / 2;
+    ctx.textAlign = 'left';
+    for (var k = 0; k < items.length; k++) {
+      ctx.globalAlpha = ta * vMid;
+      ctx.drawImage(this.sprites[k ? 'at' : 'dn'], x - 4, lp[1] - 8, 16, 16);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = rgba(COL.io, .7 * ta * vMid);
+      ctx.fillText(items[k][1], x + 12, lp[1]);
+      x += widths[k] + gap;
+    }
   };
 
   QwenNet.prototype.colAt = function (mx) {

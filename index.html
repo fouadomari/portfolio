@@ -570,6 +570,9 @@
   .intro-ui.show .intro-name,
   .intro-ui.show .intro-role { opacity: 1; transform: none; transition: opacity .9s ease, transform .9s cubic-bezier(.2,.8,.2,1); }
   .intro-ui.show .intro-role { transition-delay: .22s; }
+  /* hidden when the flag appears, so only the flag is on screen */
+  .intro-ui { transition: opacity .6s ease; }
+  .intro-ui.hide { opacity: 0; }
 
   .intro-bar {
     width: min(58vw, 300px); height: 2px; margin: 22px auto 0;
@@ -1363,8 +1366,8 @@
   }, { passive: true });
 </script>
 <script src="assets/flag.js?v=1"></script>
-<script src="assets/qwen-net.js?v=3"></script>
-<script src="assets/intro.js?v=3"></script>
+<script src="assets/qwen-net.js?v=5"></script>
+<script src="assets/intro.js?v=13"></script>
 <script>
 /* The Syrian flag drawn as a neural network, behind the profile card.
    FlagNet (assets/qwen-net.js) reads the flag from <html data-country> via FlagArt

@@ -1,6 +1,7 @@
 /* ===========================================================================
    Node-network intro — scattered nodes converge into the portrait, weave their
-   connections, then disperse as the portfolio fades up underneath.
+   connections and resolve into the photograph; then the photo gives way to the
+   Syrian flag waving as cloth, which hands over to the portfolio.
    Data comes from assets/portrait-nodes.js (window.PORTRAIT_NODES).
    =========================================================================== */
 (function () {
@@ -21,13 +22,17 @@
   var ctx     = canvas && canvas.getContext ? canvas.getContext('2d') : null;
 
   // Timeline (ms)
-  var T_IN = 420, STAGGER = 950, FLY = 1100,
-      T_SETTLED = T_IN + STAGGER + 170 + FLY,   // mesh complete  ~2640
+  // opening is 2 s longer than before: nodes wait a little, then gather more slowly
+  var T_IN = 820, STAGGER = 1950, FLY = 1700,
+      T_SETTLED = T_IN + STAGGER + 170 + FLY,   // mesh complete  ~4640
       T_PHOTO = T_SETTLED + 420,                // photo starts resolving
       PHOTO_FADE = 950,
       T_TEXT = T_SETTLED - 150,
-      T_HOLD = T_PHOTO + PHOTO_FADE + 700,      // hold the finished photo
-      T_HANDOFF = T_HOLD + 900;
+      T_HOLD = T_PHOTO + PHOTO_FADE + 2700,     // hold the photo, network still running  ~8710
+      // flag act: the photo gives way to the waving flag
+      T_FLAG_IN = T_HOLD,                       // photo fades out, flag fades in
+      PHOTO_OUT = 650, FLAG_FADE = 800,
+      T_HANDOFF = T_FLAG_IN + FLAG_FADE + 2000; // let it wave, then the portfolio  ~11510
 
   var finished = false;
   function finish(fast) {
@@ -72,6 +77,9 @@
 
   var srcXY, palIdx, lumArr, N, PAL, palGroup;
   var tx, ty, sx, sy, delay, phase, size, order, curX, curY, curA, curP;
+  // flag act: the flag texture and an off-screen canvas the cloth is drawn into
+  var flagTex = null, clothCv = document.createElement('canvas'), clothCtx = clothCv.getContext('2d');
+  var flagOK = false, flagX0 = 0, flagY0 = 0, flagW = 1, flagH = 1;
   var edges = null, edgeGrp = null, edgeAlpha = null, grpEdges = null;
 
   function decode() {
@@ -162,6 +170,23 @@
     // group draws by palette entry so the same sprite is reused run-to-run
     Array.prototype.sort.call(order, function (p, q) { return palIdx[p] - palIdx[q]; });
     buildEdges(Math.max(13 * scale, 9));
+    buildFlag();
+  }
+
+  // The flag for the last act: 3:2, centred where the portrait was, painted once by
+  // FlagArt (assets/flag.js) in its real colours.
+  function buildFlag() {
+    flagOK = !!(window.FlagArt && FlagArt.paint);
+    if (!flagOK) return;
+    flagW = Math.min(W * (W < 620 ? 0.86 : 0.78), H * 0.6 * 1.5);
+    flagH = flagW * 2 / 3;
+    flagX0 = W / 2 - flagW / 2;
+    flagY0 = H * CY - flagH / 2;
+    clothCv.width = canvas.width; clothCv.height = canvas.height;
+    flagTex = document.createElement('canvas');
+    flagTex.width = Math.max(1, Math.round(flagW * dpr));
+    flagTex.height = Math.max(1, Math.round(flagH * dpr));
+    FlagArt.paint(flagTex.getContext('2d'), flagTex.width, flagTex.height, FlagArt.country());
   }
 
   function buildEdges(R) {
@@ -208,33 +233,45 @@
 
   var start = 0;
   function frame(now) {
-    if (finished) return;
+    if (finished && !(overlay && overlay.parentNode)) return;   // drawn until the overlay is gone
     if (!start) start = now;
     var t = now - start, i;
 
     if (t >= T_TEXT && ui && ui.className.indexOf('show') < 0) ui.className += ' show';
+    // only the flag on screen: name, role and progress bar fade away as it comes in
+    if (flagOK && t >= T_FLAG_IN && ui && ui.className.indexOf('hide') < 0) ui.className += ' hide';
     if (barFill) {
       var pct = (t - T_IN) / (T_SETTLED - T_IN) * 100;
       barFill.style.width = (pct < 0 ? 0 : pct > 100 ? 100 : pct) + '%';
     }
-    if (t >= T_HANDOFF) { finish(false); return; }
+    if (!finished && t >= (flagOK ? T_HANDOFF : T_HOLD + 900)) finish(false);
 
-    var out     = t > T_HOLD ? Math.min(1, (t - T_HOLD) / 900) : 0;
+    // without the flag (FlagArt missing) the portrait simply disperses as before
+    var out     = !flagOK && t > T_HOLD ? Math.min(1, (t - T_HOLD) / 900) : 0;
     // photoP: 0 -> pure node mesh, 1 -> the real photograph
     var photoP  = photoReady ? Math.min(1, Math.max(0, (t - T_PHOTO) / PHOTO_FADE)) : 0;
     photoP = photoP * photoP * (3 - 2 * photoP);          // smoothstep
-    var meshFade = 1 - 0.88 * photoP;                      // mesh recedes as it lands
-    if (net) net.alpha = 0.5 * (1 - photoP) * (1 - out);   // network recedes with the mesh
+    var photoOut = flagOK && t > T_FLAG_IN ? Math.min(1, (t - T_FLAG_IN) / PHOTO_OUT) : 0;
+    var photoVis = photoP * (1 - photoOut);                 // photo fades out for the flag
+    var meshFade = 1 - 0.88 * photoVis;                    // mesh recedes while the photo shows
+    if (net) net.alpha = 0.5 * (1 - photoOut) * (1 - out); // network keeps running behind the photo, leaves with it
     var scanY   = t < T_SETTLED ? ((t - T_IN) / (T_SETTLED - T_IN)) * H : -1;
+    var waveA = flagOK ? Math.min(1, Math.max(0, (t - T_FLAG_IN) / 1100)) : 0;
+    waveA = waveA * waveA * (3 - 2 * waveA);
+    var amp = flagH * 0.045 * waveA, kx = Math.PI * 2 / (flagW * 0.62), wt = t / 1000 * 2.1;
+    // the cloth fades in as the photo fades out
+    var clothA = flagOK ? Math.min(1, Math.max(0, (t - (T_FLAG_IN + 150)) / FLAG_FADE)) : 0;
+    clothA = clothA * clothA * (3 - 2 * clothA);
     var breathe = Math.sin(t / 820) * 0.5 + 0.5;
 
     ctx.clearRect(0, 0, W, H);
 
-    if (photoP > 0 && boxW) {
+    if (photoVis > 0 && boxW) {
       // the reveal image carries its own alpha, so it melts into the
       // backdrop with no rectangle and keeps its true colours
-      ctx.globalAlpha = photoP * (1 - out);
-      var gw = boxW * (1 + out * 0.06), gh = boxH * (1 + out * 0.06);
+      ctx.globalAlpha = photoVis * (1 - out);
+      var grow = 1 + out * 0.06 + photoOut * 0.04;
+      var gw = boxW * grow, gh = boxH * grow;
       ctx.drawImage(photo, boxX - (gw - boxW) / 2, boxY - (gh - boxH) / 2, gw, gh);
       ctx.globalAlpha = 1;
     }
@@ -261,12 +298,13 @@
         y += Math.sin(ang) * push - out * 40;
         a *= (1 - out);
       }
+      if (photoOut > 0) a *= 1 - photoOut;   // the portrait leaves with the photo
       curX[i] = x; curY[i] = y; curA[i] = a;
       curP[i] = out > 0 ? p * (1 - out) : p;   // settle only - no scan boost
     }
 
     // ---- edges: 6 colours x 4 alpha tiers, one path each --------------------
-    if (edges) {
+    if (edges && !(flagOK && t > T_FLAG_IN)) {
       ctx.lineWidth = 1;
       for (var g = 0; g < GRP.length; g++) {
         var list = grpEdges[g];
@@ -292,14 +330,42 @@
       }
     }
 
+    // ---- flag: the cloth, drawn like the page background ------------------------
+    if (clothA > 0 && flagTex) {
+      // drawn opaque off-screen, then faded in with one draw (no seams between strips)
+      var cc2 = clothCtx;
+      cc2.setTransform(1, 0, 0, 1, 0, 0);
+      cc2.clearRect(0, 0, clothCv.width, clothCv.height);
+      cc2.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var STRIP = 3, td = flagTex.width / flagW;
+      for (var sx0 = 0; sx0 < flagW; sx0 += STRIP) {
+        var cg = Math.min(1, sx0 / (flagW * 0.18));          // the hoist edge barely moves
+        var cph = kx * sx0 - wt;
+        var cdy = (Math.sin(cph) * amp + Math.sin(cph * 0.53 + 1.3) * amp * 0.35) * cg;
+        var csl = Math.cos(cph) * cg * waveA;                  // -1 ... 1 -> shade or light
+        var csh = 1 + 0.035 * Math.sin(cph + 0.6) * cg * waveA; // cloth bunches up slightly
+        var cy0 = flagY0 + cdy + flagH * (1 - csh) / 2;
+        cc2.drawImage(flagTex, sx0 * td, 0, STRIP * td, flagTex.height,
+                      flagX0 + sx0, cy0, STRIP + 0.6, flagH * csh);
+        cc2.fillStyle = csl > 0 ? 'rgba(0,0,0,' + (csl * 0.32).toFixed(3) + ')'
+                                : 'rgba(255,255,255,' + (-csl * 0.16).toFixed(3) + ')';
+        cc2.fillRect(flagX0 + sx0, cy0, STRIP, flagH * csh);
+      }
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = clothA;
+      ctx.drawImage(clothCv, 0, 0);
+      ctx.restore();
+    }
+
     // ---- nodes ---------------------------------------------------------------
     ctx.globalCompositeOperation = 'lighter';
     for (var o = 0; o < N; o++) {
       i = order[o];
       var al = curA[i] * meshFade;
       if (al <= 0.02) continue;
-      var s = size[i] * (0.55 + 0.45 * al);
-      ctx.globalAlpha = al;
+      var s = size[i] * (0.55 + 0.45 * Math.min(1, curA[i]));
+      ctx.globalAlpha = al > 1 ? 1 : al;
       ctx.drawImage(sprites[palIdx[i]], curX[i] - s / 2, curY[i] - s / 2, s, s);
     }
     ctx.globalAlpha = 1;
@@ -326,12 +392,15 @@
     var cv = document.getElementById('intro-net');
     if (!cv) return;
     if (!window.QwenNet) return;
-    net = new QwenNet(cv, { top: .10, bottom: .74, padX: .03, nodes: 11, progress: 0, alpha: .5, pulses: 34 });
+    net = new QwenNet(cv, {
+      top: .10, bottom: .74, padX: .03, nodes: 11, progress: 0, alpha: .5, pulses: 34,
+      vertical: false                      // left -> right on every screen size
+    });
     var n0 = performance.now();
     net.start();
     (function grow(ts) {
       if (finished) return;
-      net.progress = Math.min(1, (ts - n0) / 2400);
+      net.progress = Math.min(1, (ts - n0) / 4400);   // builds alongside the slower opening
       if (net.progress < 1) requestAnimationFrame(grow);
     })(n0);
   })();
