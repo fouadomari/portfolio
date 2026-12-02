@@ -178,7 +178,7 @@
   function buildFlag() {
     flagOK = !!(window.FlagArt && FlagArt.paint);
     if (!flagOK) return;
-    flagW = Math.min(W * (W < 620 ? 0.86 : 0.78), H * 0.6 * 1.5);
+    flagW = Math.min(W * (W < 620 ? 0.94 : 0.9), H * 0.7 * 1.5);   // a little larger
     flagH = flagW * 2 / 3;
     flagX0 = W / 2 - flagW / 2;
     flagY0 = H * CY - flagH / 2;
