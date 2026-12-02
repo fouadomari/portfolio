@@ -124,11 +124,6 @@
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 30px; }
   .crumb { font-family: var(--font-mono); font-size: 12.5px; color: var(--faint); letter-spacing: .3px; }
   .crumb b { color: var(--muted); font-weight: 500; }
-  .top-actions { display: flex; align-items: center; gap: 12px; }
-  .status {
-    display: flex; align-items: center; gap: 9px; padding: 9px 16px; border-radius: 999px;
-    font-size: 13px; color: var(--muted);
-  }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 0 rgba(45,212,191,.6); animation: pulse 2.2s infinite; }
   @keyframes pulse { 70% { box-shadow: 0 0 0 9px rgba(45,212,191,0); } 100% { box-shadow: 0 0 0 0 rgba(45,212,191,0); } }
   .btn {
@@ -158,10 +153,21 @@
     font-family: var(--font-display); font-weight: 700; font-size: clamp(40px, 5vw, 66px);
     line-height: 1.02; letter-spacing: -2px; margin: 22px 0 14px;
   }
-  h1 .grad { background: linear-gradient(100deg, #C4B5FD 0%, var(--purple-soft) 35%, var(--teal-soft) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
   h1 .title-prefix { font-weight: 500; color: var(--muted); letter-spacing: -1px; }
   .role { font-family: var(--font-display); font-size: 21px; font-weight: 500; color: var(--muted); margin-bottom: 18px; }
   .role span { color: var(--faint); margin: 0 10px; }
+  .role:has(+ .founder) { margin-bottom: 8px; }
+  .founder { font-size: 15px; color: var(--faint); margin-bottom: 18px; }
+  /* company names: plain words in blue, underlined on hover */
+  .founder a, .experience a {
+    color: #3B82F6; font-weight: 600; text-decoration: none;
+    text-underline-offset: 3px; transition: color .2s ease;
+  }
+  .founder a:hover, .experience a:hover,
+  .founder a:focus-visible, .experience a:focus-visible { color: #60A5FA; text-decoration: underline; }
+  .founder:has(+ .experience) { margin-bottom: 8px; }
+  .experience { font-size: 15px; color: var(--faint); margin-bottom: 18px; }
+  .experience b { color: var(--text); font-weight: 600; }
   .lede { max-width: 560px; color: var(--muted); font-size: 15.5px; line-height: 1.7; margin-bottom: 30px; }
   .hero-cta { display: flex; gap: 12px; flex-wrap: wrap; position: relative; z-index: 1; }
 
@@ -526,9 +532,8 @@
     .work.wide .desc { margin-bottom: 18px; }
     .work.wide .work-foot { margin-top: auto; }
     .intro { padding: 30px 24px; }
-    .status { display: none; }
     .crumb { display: none; }
-    .topbar { justify-content: flex-end; }
+    .topbar { display: none; }   /* only held the path, which is hidden on phones */
     .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .stat { padding: 14px 10px; }
     .project { grid-template-columns: 40px 1fr; }
@@ -615,7 +620,7 @@
   <canvas id="intro-canvas"></canvas>
   <div class="intro-ui" id="intro-ui">
     <div class="intro-name">Eng. Fouad Omari</div>
-    <p class="intro-role">Data Scientist &amp; AI Engineer</p>
+    <p class="intro-role">AI, IT, Data Scientist</p>
     <div class="intro-bar"><i id="intro-bar-fill"></i></div>
   </div>
 </div>
@@ -657,22 +662,18 @@
   <main id="top">
     <!-- Top bar -->
     <header class="topbar">
-      <div class="crumb">~/portfolio/<b>overview</b></div>
-      <div class="top-actions">
-        <div class="status glass"><span class="dot"></span>Open to new opportunities</div>
-        <a class="btn btn-ghost" href="#contact">
-          <span aria-hidden="true">👋</span>
-          Hello sir!
-        </a>
-      </div>
+      <div class="crumb">~/portfolio/<b>Visual-ID</b></div>
     </header>
 
     <!-- Hero -->
     <section class="hero">
       <div class="intro glass reveal">
-        <span class="eyebrow">● Portfolio · 2026</span>
-        <h1><span class="title-prefix">Eng.</span> Fouad <span class="grad">Omari</span></h1>
-        <div class="role">Data Scientist<span>/</span>AI Engineer</div>
+        <span class="eyebrow">● Portfolio · <span style="text-transform: none">Visual-ID</span></span>
+        <h1><span class="title-prefix">Eng.</span> Fouad Omari</h1>
+        <div class="role">AI, IT, Data Scientist</div>
+        <div class="founder">Founder of <a href="https://entrusted.education/" target="_blank" rel="noopener">Entrusted.Education</a></div>
+        <!-- years are counted from AMETI_START in the script below -->
+        <div class="experience">Working with <a href="https://ameti.education/members/foaad-omari/" target="_blank" rel="noopener">AMETI</a> for <b id="ameti-years">2 years</b></div>
         <p class="lede">
           I turn complex data into intelligent products — designing machine-learning systems,
           language-model applications and the full-stack platforms that bring them to people.
@@ -1289,6 +1290,18 @@
 </div>
 
 <script>
+  // ---------- Years with AMETI, counted from the start date ----------
+  (function ametiYears() {
+    const AMETI_START = new Date('2024-12-01');   // 2 years as of Dec 2026
+    const el = document.getElementById('ameti-years');
+    if (!el) return;
+    const now = new Date();
+    let years = now.getFullYear() - AMETI_START.getFullYear();
+    if (now < new Date(now.getFullYear(), AMETI_START.getMonth(), AMETI_START.getDate())) years--;
+    years = Math.max(1, years);
+    el.textContent = years + (years === 1 ? ' year' : ' years');
+  })();
+
   // ---------- Projects Gallery: cards are numbered 01, 02, 03 ... automatically ----------
   (function numberProjects() {
     const cards = [...document.querySelectorAll('.works .work')];
